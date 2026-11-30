@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Brain, ClipboardClock, ClipboardList, Database, Users } from "lucide-react";
+import { Database } from "lucide-react";
 import type { ReactNode } from "react";
 import { useClinicalData } from "@/components/clinical-data-provider";
 
@@ -10,10 +10,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { databaseConnected, databaseBusy, databaseError, connect } = useClinicalData();
   const navigation = [
-    { href: "/questionnaire", label: "VHI-30", icon: ClipboardList, active: pathname === "/questionnaire" },
-    { href: "/analysis", label: "Voice Analysis", icon: Brain, active: pathname === "/" || pathname === "/analysis" },
-    { href: "/patients", label: "Patient Registry", icon: Users, active: pathname.startsWith("/patients") },
-    { href: "/history", label: "History", icon: ClipboardClock, active: pathname === "/history" },
+    { href: "/questionnaire", label: "VHI-30", active: pathname === "/questionnaire" },
+    { href: "/analysis", label: "Voice Analysis", active: pathname === "/" || pathname === "/analysis" },
+    { href: "/patients", label: "Patient Registry", active: pathname.startsWith("/patients") },
+    { href: "/history", label: "History", active: pathname === "/history" },
   ];
   const currentLabel = navigation.find(item => item.active)?.label ?? "Voice Analysis";
 
@@ -34,9 +34,5 @@ export function AppShell({ children }: { children: ReactNode }) {
     </div>
     {databaseError && <p role="alert" className="emr-db-error">{databaseError}</p>}
     <main id="main-content" className="workspace">{children}</main>
-    <nav className="mobile-nav" aria-label="Mobile navigation">
-      {navigation.map(({ href, label, icon: Icon, active }) => <Link key={href} href={href} aria-current={active ? "page" : undefined} className={active ? "text-white" : "text-slate-400"}><Icon size={20} aria-hidden="true" /><span>{label.replace("Patient ", "")}</span></Link>)}
-      <button type="button" disabled={databaseBusy} onClick={() => void connect().catch(() => {})} aria-label={databaseConnected ? "Reconnect database" : "Connect database"} className={databaseConnected ? "text-sky-300" : "text-slate-400"}><Database size={20} aria-hidden="true" /><span>{databaseConnected ? "DB ✓" : "DB"}</span></button>
-    </nav>
   </>;
 }

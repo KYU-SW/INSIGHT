@@ -7,7 +7,11 @@
 set -eu
 cd "$(dirname "$0")/.."
 if [ -z "${INSIGHT_BACKEND_TOKEN:-}" ] && [ -f .env.local ]; then
-  INSIGHT_BACKEND_TOKEN=$(sed -n 's/^INSIGHT_BACKEND_TOKEN=//p' .env.local | tail -n 1)
+  INSIGHT_BACKEND_TOKEN=$(sed -n 's/^[[:space:]]*INSIGHT_BACKEND_TOKEN[[:space:]]*=[[:space:]]*//p' .env.local | tail -n 1 | tr -d '\r' | sed 's/[[:space:]]*$//')
+  case "$INSIGHT_BACKEND_TOKEN" in
+    \"*\") INSIGHT_BACKEND_TOKEN=${INSIGHT_BACKEND_TOKEN#\"}; INSIGHT_BACKEND_TOKEN=${INSIGHT_BACKEND_TOKEN%\"} ;;
+    \'*\') INSIGHT_BACKEND_TOKEN=${INSIGHT_BACKEND_TOKEN#\'}; INSIGHT_BACKEND_TOKEN=${INSIGHT_BACKEND_TOKEN%\'} ;;
+  esac
   export INSIGHT_BACKEND_TOKEN
 fi
 if [ -z "${INSIGHT_BACKEND_TOKEN:-}" ] && [ "${INSIGHT_ALLOW_UNAUTHENTICATED:-}" != "1" ]; then

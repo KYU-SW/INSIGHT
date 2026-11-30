@@ -1,5 +1,7 @@
 export const SERVER_AUDIO_EXTENSIONS = [".wav", ".flac", ".ogg"];
 const TARGET_RATE = 16000;
+const MAX_DURATION_SECONDS = 120;
+const MIN_DURATION_SECONDS = 400 / TARGET_RATE;
 
 export function needsConversion(file: File) {
   const name = file.name.toLowerCase();
@@ -30,6 +32,8 @@ export async function convertToWav(file: File): Promise<File> {
     let decoded: AudioBuffer;
     try { decoded = await context.decodeAudioData(await file.arrayBuffer()); }
     catch { throw new Error("이 오디오 형식을 읽을 수 없습니다. WAV/FLAC/OGG 파일을 사용하세요."); }
+    if (decoded.duration > MAX_DURATION_SECONDS) throw new Error(`녹음 길이가 ${MAX_DURATION_SECONDS}초를 초과합니다. ${MAX_DURATION_SECONDS}초 이하의 파일을 선택하세요.`);
+    if (decoded.duration < MIN_DURATION_SECONDS) throw new Error("녹음이 너무 짧습니다. 다시 확인해 주세요.");
     const frames = Math.max(1, Math.ceil(decoded.duration * TARGET_RATE));
     const offline = new OfflineAudioContext(1, frames, TARGET_RATE);
     const source = offline.createBufferSource();

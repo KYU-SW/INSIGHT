@@ -61,7 +61,7 @@ Early screening support for ALS through speech analysis
 | 배포 가중치의 출처 증명 | 특정 학습 실행에서 나왔음을 **11개 검사**로 재계산 | [§3.1](#31-배포-가중치--학습-실행-증명) |
 | 모델 선택 근거 | 같은 분할에서 9개 구성 × 3 seed 비교. 더 복잡한 구성이 유의하게 낫지 않아 가장 가벼운 구조를 택함 | [§4](#4-모델-선택-근거-같은-분할에서의-비교-실험) |
 | 실험 규모 | 층 탐색 300회, 특징 결합 60회, 비교 실험 27회 + HPO 88 trial | [§4.2](#42-설계-결정의-실험-근거) |
-| 자동 검증 | Python 테스트 33개, TypeScript 테스트 24개, 추론 서버 E2E 스모크 테스트, Ubuntu CI 통과 | [§8](#8-검증과-성능-직접-실행-2026-11-26) |
+| 자동 검증 | Python 테스트 35개, TypeScript 테스트 26개, 추론 서버 E2E 스모크 테스트, Ubuntu CI 통과 | [§8](#8-검증과-성능-직접-실행-2026-11-26) |
 
 [ ]는 95% 신뢰구간입니다. 모든 수치의 원본 파일과 문헌 출처는 [`docs/evidence-traceability.md`](docs/evidence-traceability.md)에서 확인할 수 있습니다.
 
@@ -87,7 +87,7 @@ Early screening support for ALS through speech analysis
 | **기술 구체성·이해도** (20) | 시스템·데이터 흐름, 모델 사양(층·pooling·학습 설정), 학습–추론 전처리 일치, API 명세, 인증·OOD·음향 지표 구현, 구현 안전장치 12종 | [동작 원리](#어떻게-동작하나요), [§2](#2-시스템-구조), [§3](#3-배포-모델의-근거), [API](#api), [§11](#11-구현-세부) |
 | **근거·논리성** (10) | 피험자 단위 지표와 cluster bootstrap CI, 같은 분할 9구성 × 3 seed 비교(Holm·Bonferroni 보정), 누수 방지 절차, 부정 결과·실패 실험 공개, 주장별 출처 추적표 | [§3.2](#32-성능-같은-분포-내부-시험), [§4](#4-모델-선택-근거-같은-분할에서의-비교-실험), [추적표](docs/evidence-traceability.md), [실험 목록](docs/experiment-inventory.md) |
 | **차별성·기대효과·기여** (20) | 실제 시스템 4개와 3축 비교, 기대효과를 입증/추정/미검증으로 구분, 작업별 커밋 해시가 붙은 개인 기여 표 | [§5](#5-기존-사전문진음성-선별-시스템과의-비교), [§7](#7-기대효과), [§12](#12-개인-기여) |
-| **산출물 정확도** (40) | 따라 하는 설치·실행 절차, 자동 테스트(Python 33·TS 24)·E2E 스모크·CI 통과, 배포 가중치 출처 11개 검사, 실제 화면, 문제 해결 표, 한계 명시 | [빠른 시작](#빠른-시작), [테스트와 재현](#테스트와-재현), [§8](#8-검증과-성능-직접-실행-2026-11-26), [§9](#9-기술적-한계와-남은-과제), [CI](https://github.com/KYU-SW/INSIGHT/actions/workflows/ci.yml) |
+| **산출물 정확도** (40) | 따라 하는 설치·실행 절차, 자동 테스트(Python 35·TS 26)·E2E 스모크·CI 통과, 배포 가중치 출처 11개 검사, 실제 화면, 문제 해결 표, 한계 명시 | [빠른 시작](#빠른-시작), [테스트와 재현](#테스트와-재현), [§8](#8-검증과-성능-직접-실행-2026-11-26), [§9](#9-기술적-한계와-남은-과제), [CI](https://github.com/KYU-SW/INSIGHT/actions/workflows/ci.yml) |
 
 ---
 
@@ -341,8 +341,8 @@ INSIGHT/
 ## 테스트와 재현
 
 ```sh
-npm run lint && npm run typecheck && npm test            # 웹: 정적 검사 + TypeScript 테스트 24개
-.venv/bin/python -m unittest discover -s tests/python -v  # 백엔드 테스트 33개
+npm run lint && npm run typecheck && npm test            # 웹: 정적 검사 + TypeScript 테스트 26개
+.venv/bin/python -m unittest discover -s tests/python -v  # 백엔드 테스트 35개
 sh scripts/smoke_backend.sh                               # 추론 서버를 실제로 띄워 인증·분석·OOD 응답 확인 (E2E)
 .venv/bin/python scripts/build_model_card.py --check      # 배포 가중치 ↔ 학습 실행 11개 검사
 .venv/bin/python scripts/calibrate_ood.py --check         # OOD 임계값 재계산 일치 확인
@@ -682,8 +682,8 @@ INSIGHT가 기존 시스템보다 우수하다는 주장이 아니다. 운영 �
 
 | 항목 | 결과 |
 |---|---|
-| `npm run lint` / `typecheck` / `npm test` | 통과, TypeScript 테스트 **24/24** (추론 API 경로의 토큰 전달·인증 오류 은닉, DB 업로드 실패 시 되돌리기, OOD 판정의 DB 저장·복원 포함) |
-| Python 백엔드 테스트 (`python -m unittest discover -s tests/python`) | **33/33** (8 kHz 경로 동일성, 대역 제한, F0·dBFS, Jitter·Shimmer·HNR 합성 신호 검증, API 인증, `/health`, OOD 게이트, API 계약) |
+| `npm run lint` / `typecheck` / `npm test` | 통과, TypeScript 테스트 **26/26** (추론 API 경로의 토큰 전달·인증 오류 은닉, DB 업로드 실패 시 되돌리기, OOD 판정의 DB 저장·복원, 타임존 정렬·본문 크기 제한 포함) |
+| Python 백엔드 테스트 (`python -m unittest discover -s tests/python`) | **35/35** (8 kHz 경로 동일성, 대역 제한, F0·dBFS, Jitter·Shimmer·HNR 합성 신호 검증, API 인증·오프로딩·손상 파일 422, `/health`, OOD 게이트, API 계약) |
 | 추론 서버 E2E (`scripts/smoke_backend.sh`) | uvicorn을 실제로 띄워 `/health` → 토큰 없음·틀린 토큰 401 → 올바른 토큰 200(점수·Jitter·OOD 일관성) 확인. CI에서도 매 push 실행 |
 | Jitter·Shimmer·HNR 정확도 (합성 150 Hz 모음) | 주기 변동 SD 2% 주입 → jitter 2.05–2.21% (해석적 기대값 2.26%). SNR 40/30/20/10 dB → HNR 40.1/30.1/20.1/10.3 dB |
 | OOD 게이트 (`scripts/calibrate_ood.py --check`) | SAND 시험 특징 4개의 거리 0.87–1.15, 임계값 1.718. 합성 비음성 입력 9개(무음·잡음·순음·음악·합성 모음)는 1.74–3.00으로 모두 차단 |
@@ -744,7 +744,7 @@ INSIGHT가 기존 시스템보다 우수하다는 주장이 아니다. 운영 �
 | 측정하지 않은 값 | 없는 음향 값은 0으로 채우지 않고 `null`로 둔다. 검증된 기준값이 없는 상태 등급과 VHI 중증도는 표시하지 않는다 | `database.test.ts` "without inventing unavailable acoustic values" |
 | ID 규칙 단일화 | Subject ID 정규식을 프론트엔드·DB·추론 서버가 같은 규칙으로 쓴다. 대문자로 정규화하고 실명 대신 가명을 쓰도록 안내한다 | `src/lib/subject-id.ts`, `subject-id.test.ts`, Python API 계약 테스트 |
 | 추적성 | 저장된 모든 점수에 head·scaler·모델 카드의 SHA-256과 파이프라인 버전을 기록한다. 실행 중인 가중치가 모델 카드와 다르면 화면에 경고한다 | `model-card.test.ts` |
-| 접근성 | 본문 바로가기 링크, `aria-current` 내비게이션, 문진 진행률 `progressbar`, 임시 저장 상태 `aria-live`, 라디오 `fieldset`/`legend`, 키보드 0–4 응답 단축키, 모바일 전용 하단 내비게이션 | `app-shell.tsx`, `vhi-questionnaire.tsx` |
+| 접근성 | 본문 바로가기 링크, `aria-current` 내비게이션, 문진 진행률 `progressbar`, 임시 저장 상태 `aria-live`, 라디오 `fieldset`/`legend`, 키보드 0–4 응답 단축키, 반응형 모바일 상단 툴바 | `app-shell.tsx`, `vhi-questionnaire.tsx` |
 | 오류 처리 | 업로드 진행률을 표시하고(XMLHttpRequest), 네트워크 오류·시간 초과·서버 오류를 구분해 한국어로 안내한다. 추론 서버의 인증 오류는 브라우저에 노출하지 않는다 | `analysisService.ts`, `analyze-route.test.ts` |
 
 ---

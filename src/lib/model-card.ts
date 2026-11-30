@@ -18,9 +18,10 @@ export type ModelCard = {
 
 /** Loads model_card.json and confirms the deployed weights are the ones the card describes. */
 export async function loadVerifiedModelCard(root = process.cwd()) {
-  const card = JSON.parse(await readFile(join(root, "model_card.json"), "utf8")) as ModelCard;
+  const raw = await readFile(join(root, "model_card.json"));
+  const card = JSON.parse(raw.toString("utf8")) as ModelCard;
   const deployed = await Promise.all(["head.pt", "scaler.npz"].map(async name =>
     [name, createHash("sha256").update(await readFile(join(root, name))).digest("hex")] as const));
   const mismatched = deployed.filter(([name, hash]) => card.artifacts_sha256[name] !== hash).map(([name]) => name);
-  return { card, weightsMatchCard: mismatched.length === 0, mismatched, cardSha256: createHash("sha256").update(JSON.stringify(card)).digest("hex") };
+  return { card, weightsMatchCard: mismatched.length === 0, mismatched, cardSha256: createHash("sha256").update(raw).digest("hex") };
 }

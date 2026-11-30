@@ -43,7 +43,6 @@
 .emr-connection button { display: flex; align-items: center; gap: 5px; border: 1px solid #a8b6c2; padding: 4px 10px; background: #fff; color: #173b59; }
 .emr-db-error { position: fixed; top: 78px; right: 12px; z-index: 60; max-width: min(540px, 90vw); padding: 8px 12px; background: #fff2f0; border: 1px solid #b95148; color: #8a211b; }
 .workspace { height: 100dvh; padding: calc(var(--header-height) + 10px) 12px 12px; overflow: auto; }
-.mobile-nav { display: none; }
 .workspace section { border: 1px solid var(--color-border); border-radius: 0; box-shadow: none; padding: 10px 12px; }
 .workspace .text-headline-lg { font-size: 16px; line-height: 22px; }
 .workspace .text-body-sm { font-size: 13px; line-height: 19px; }
@@ -141,7 +140,7 @@
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
 @media print {
-  .emr-header, .emr-toolbar, .emr-db-error, .mobile-nav, .no-print { display: none !important; }
+  .emr-header, .emr-toolbar, .emr-db-error, .no-print { display: none !important; }
   .workspace { height: auto; padding: 0; overflow: visible; }
   .registry-patients { display: block; height: auto; }
   .registry-patients .result-workspace, .registry-patients .patient-list, .recording-list > div { max-height: none; overflow: visible; }

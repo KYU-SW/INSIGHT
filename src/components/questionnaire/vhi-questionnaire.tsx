@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ClipboardList } from "lucide-react";
 import { useClinicalData } from "@/components/clinical-data-provider";
@@ -77,7 +77,7 @@ export function VhiQuestionnaire() {
     } else setDraftState({ kind: "off" });
     setAnswers(restored); setIndex(restoredIndex); setSubjectId(normalized);
   }
-  function persist(nextAnswers: (number | undefined)[], nextIndex: number) {
+  const persist = useCallback((nextAnswers: (number | undefined)[], nextIndex: number) => {
     if (!subjectId || !databaseConnected) return;
     setDraftState(current => ({ ...current, kind: "saving" }));
     // Serialize writes so an older draft never overwrites a newer one.
@@ -85,13 +85,13 @@ export function VhiQuestionnaire() {
       const saved = await saveQuestionnaireDraft(subjectId, nextAnswers.map(value => value ?? null), nextIndex);
       setDraftState({ kind: "saved", at: saved.updated_at });
     }).catch(() => setDraftState({ kind: "failed" }));
-  }
-  function select(value: number) {
+  }, [subjectId, databaseConnected]);
+  const select = useCallback((value: number) => {
     const nextAnswers = answers.map((answer, i) => (i === index ? value : answer));
     setAnswers(nextAnswers);
     setNotice("");
     persist(nextAnswers, index);
-  }
+  }, [answers, index, persist]);
   function move(nextIndex: number) {
     setIndex(nextIndex);
     persist(answers, nextIndex);
@@ -127,16 +127,20 @@ export function VhiQuestionnaire() {
     catch (error) { setUploadError(error instanceof Error ? error.message : "DB upload failed."); }
   }
 
-  // Desktop shortcut: keys 0-4 answer the current item.
+  // Desktop shortcut: unmodified keys 0-4 answer the current item.
   useEffect(() => {
     if (!subjectId || completedId) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.target instanceof HTMLInputElement && event.target.type !== "radio") return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target;
+      if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return;
+      if (target instanceof HTMLElement && target.isContentEditable) return;
+      if (target instanceof HTMLInputElement && target.type !== "radio") return;
       if (/^[0-4]$/.test(event.key)) select(Number(event.key));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, [subjectId, completedId, select]);
 
   const header = <section className="rounded bg-surface-container-lowest p-unit-lg shadow-sm">
     <div className="flex items-center gap-2"><ClipboardList size={22} className="text-secondary" aria-hidden="true" /><h1 className="text-headline-lg text-primary">VHI-30 음성장애지수 문진 · Voice Handicap Index</h1></div>
