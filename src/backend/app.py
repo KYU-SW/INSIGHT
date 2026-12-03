@@ -1,5 +1,6 @@
 """File upload inference API. Start with uvicorn src.backend.app:app."""
 
+import asyncio
 import hmac
 import logging
 import os
@@ -66,6 +67,17 @@ def health():
     return {"status": "ok", "model_loaded": load_model.cache_info().currsize > 0, "ood_calibrated": ood_calibrated}
 
 
+def _run_analysis(path: Path, task_code: str):
+    """CPU-bound audio decoding, HuBERT inference, and Praat/librosa measurement (executed off the event loop)."""
+    audio = decode_audio(path)
+    if len(audio) / 16000 > 120:
+        raise ValueError("Audio exceeds the 120 second inference limit")
+    score, ood = infer(audio)
+    phonation, acoustic, recording_quality = measure(audio, task_code)
+    status = interpret_status(score) if ood["in_distribution"] else None
+    return score, ood, phonation, acoustic, recording_quality, status
+
+
 @app.post("/analyze")
 async def analyze(
     file: UploadFile = File(...),
@@ -93,12 +105,9 @@ async def analyze(
         temp.write(content)
         path = Path(temp.name)
     try:
-        audio = decode_audio(path)
-        if len(audio) / 16000 > 120:
-            raise HTTPException(422, "Audio exceeds the 120 second inference limit")
-        score, ood = infer(audio)
-        phonation, acoustic, recording_quality = measure(audio, task_code)
-        status = interpret_status(score) if ood["in_distribution"] else None
+        score, ood, phonation, acoustic, recording_quality, status = await asyncio.to_thread(
+            _run_analysis, path, task_code
+        )
     except (RuntimeError, ImportError) as exc:
         raise HTTPException(503, str(exc)) from exc
     except ValueError as exc:

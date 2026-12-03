@@ -4,6 +4,7 @@ import io
 import json
 import os
 import sys
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -80,6 +81,30 @@ class ApiAuthTest(unittest.TestCase):
         self.assertIsNone(body["status"])
         self.assertFalse(body["ood"]["in_distribution"])
         self.assertIn("not interpretable", body["status_reason"])
+
+    def test_analyze_runs_cpu_work_off_event_loop(self):
+        worker_threads = []
+
+        def record_thread(audio):
+            worker_threads.append(threading.current_thread().ident)
+            return 0.42, IN_DIST
+
+        with mock.patch.object(app_module, "infer", side_effect=record_thread):
+            response = self.client.post("/analyze", headers={"Authorization": f"Bearer {TOKEN}"},
+                                        files={"file": ("a.wav", wav_bytes(), "audio/wav")},
+                                        data={"user_id": "SUBJ_001", "task_code": "vowel_a"})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(len(worker_threads), 1)
+        self.assertNotEqual(worker_threads[0], threading.current_thread().ident)
+
+    def test_corrupted_audio_returns_422_without_leaking_temp_path(self):
+        response = self.client.post("/analyze", headers={"Authorization": f"Bearer {TOKEN}"},
+                                    files={"file": ("bad.wav", b"not a real wav file", "audio/wav")},
+                                    data={"user_id": "SUBJ_001", "task_code": "vowel_a"})
+        self.assertEqual(response.status_code, 422, response.text)
+        detail = response.json()["detail"]
+        self.assertIn("could not be decoded", detail)
+        self.assertNotIn("/", detail)
 
 
 class OodGateTest(unittest.TestCase):

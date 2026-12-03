@@ -62,12 +62,12 @@ export function ClinicalDataProvider({ children }: { children: ReactNode }) {
       setQuestionnaires(current => {
         const savedIds = new Set(current.map(entry => entry.databaseId).filter(Boolean));
         return [...current, ...loadedVhi.filter(entry => !savedIds.has(entry.databaseId))]
-          .sort((left, right) => right.completed_at.localeCompare(left.completed_at));
+          .sort((left, right) => Date.parse(right.completed_at) - Date.parse(left.completed_at));
       });
       setResults(current => {
         const savedIds = new Set(current.map(entry => entry.databaseAnalysisId).filter(Boolean));
         return [...current, ...loaded.filter(entry => !savedIds.has(entry.databaseAnalysisId))]
-          .sort((left, right) => right.result.recording_timestamp.localeCompare(left.result.recording_timestamp));
+          .sort((left, right) => Date.parse(right.result.recording_timestamp) - Date.parse(left.result.recording_timestamp));
       });
     } catch (error) { setDatabaseError(error instanceof Error ? error.message : "DB loading failed."); throw error; }
     finally { setDatabaseBusy(false); }

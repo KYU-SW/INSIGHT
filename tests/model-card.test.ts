@@ -1,12 +1,17 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { test } from "node:test";
 import { loadVerifiedModelCard } from "../src/lib/model-card";
 
 test("deployed head.pt and scaler.npz are exactly the artifacts described by model_card.json", async () => {
-  const { card, weightsMatchCard, mismatched } = await loadVerifiedModelCard();
+  const { card, weightsMatchCard, mismatched, cardSha256 } = await loadVerifiedModelCard();
   assert.deepEqual(mismatched, []);
   assert.equal(weightsMatchCard, true);
   assert.equal(card.model_name, "MLP_MAX_h07");
+  const expectedCardSha = createHash("sha256").update(await readFile(join(process.cwd(), "model_card.json"))).digest("hex");
+  assert.equal(cardSha256, expectedCardSha);
 });
 
 test("model card test counts are internally consistent with the subject split", async () => {

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { firebaseAccessToken } from "../src/lib/firebase-auth";
-import { checkDatabaseConnection, loadDatabaseQuestionnaires, loadQuestionnaireDraft, saveQuestionnaireDraft, loadDatabaseResults, uploadDatabaseResult, uploadQuestionnaire } from "../src/lib/firebase-database";
+import { checkDatabaseConnection, databaseErrorResponse, InputValidationError, loadDatabaseQuestionnaires, loadQuestionnaireDraft, saveQuestionnaireDraft, loadDatabaseResults, PayloadTooLargeError, readBoundedJson, uploadDatabaseResult, uploadQuestionnaire } from "../src/lib/firebase-database";
 import type { ClinicalInference } from "../src/types";
 
 process.env.FIREBASE_DATABASE_URL = "https://example-default-rtdb.firebaseio.com";
@@ -293,4 +293,40 @@ test("VHI drafts store only answered items, validate values, and restore in item
   } finally {
     globalThis.fetch = original;
   }
+});
+
+test("database results sort chronologically across mixed ISO timezone offsets", async () => {
+  const values: Record<string, unknown> = {
+    subjects: { S1: { subject_id: "S1", created_at: "2026-11-26T00:00:00Z" } },
+    recordings: {
+      R_EARLIER_KST: { recording_id: "R_EARLIER_KST", subject_id: "S1", recorded_at: "2026-11-26T09:00:00+09:00", task_code: "vowel_a", duration_seconds: 3, rms_dbfs: -18, near_full_scale_percent: 0 },
+      R_LATER_UTC: { recording_id: "R_LATER_UTC", subject_id: "S1", recorded_at: "2026-11-26T01:00:00Z", task_code: "vowel_a", duration_seconds: 3, rms_dbfs: -18, near_full_scale_percent: 0 },
+    },
+    analyses: {
+      A1: { analysis_id: "A1", recording_id: "R_EARLIER_KST", analyzed_at: "2026-11-26T00:05:00Z", model_name: "MLP_MAX_h07", model_score: 0.2 },
+      A2: { analysis_id: "A2", recording_id: "R_LATER_UTC", analyzed_at: "2026-11-26T01:05:00Z", model_name: "MLP_MAX_h07", model_score: 0.8 },
+    },
+    acoustic_metrics: {
+      A1: { analysis_id: "A1", mean_pitch_hz: 140, pitch_sd_hz: 2, pitch_cv: 0.01, intensity_cv: 0.05, mean_intensity_dbfs: -18 },
+      A2: { analysis_id: "A2", mean_pitch_hz: 140, pitch_sd_hz: 2, pitch_cv: 0.01, intensity_cv: 0.05, mean_intensity_dbfs: -18 },
+    },
+  };
+  const original = globalThis.fetch;
+  globalThis.fetch = async input => Response.json(values[new URL(String(input)).pathname.split("/")[1].replace(".json", "")] ?? null);
+  try {
+    const loaded = await loadDatabaseResults();
+    assert.deepEqual(loaded.map(entry => entry.id), ["A2", "A1"]);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("readBoundedJson enforces size without Content-Length and databaseErrorResponse classifies statuses", async () => {
+  const oversized = new Request("http://localhost/api/database/results", { method: "POST", body: JSON.stringify({ data: "x".repeat(200) }) });
+  await assert.rejects(readBoundedJson(oversized, 100, "too large"), PayloadTooLargeError);
+  const malformed = new Request("http://localhost/api/database/results", { method: "POST", body: "{not json" });
+  await assert.rejects(readBoundedJson(malformed, 100, "too large"), InputValidationError);
+  assert.equal(databaseErrorResponse(new PayloadTooLargeError("big"), "fallback").status, 413);
+  assert.equal(databaseErrorResponse(new InputValidationError("bad"), "fallback").status, 422);
+  assert.equal(databaseErrorResponse(new Error("network timeout"), "fallback").status, 503);
 });

@@ -13,6 +13,29 @@ const COLLECTIONS = ["subjects", "recordings", "analyses", "acoustic_metrics"] a
 const PIPELINE_VERSION = "hubert-large-ls960-ft-ece5fabb-h07-max-standardscaler-mlp-v1";
 type JsonRecord = Record<string, unknown>;
 
+export class InputValidationError extends Error {}
+export class PayloadTooLargeError extends Error {}
+
+function validateSubjectId(value: string): string {
+  try { return requireSubjectId(value); }
+  catch (error) { throw new InputValidationError(error instanceof Error ? error.message : "Subject ID 형식이 올바르지 않습니다."); }
+}
+
+export async function readBoundedJson(request: Request, maxBytes: number, tooLargeMessage: string): Promise<unknown> {
+  const headerLength = Number(request.headers.get("content-length"));
+  if (Number.isFinite(headerLength) && headerLength > maxBytes) throw new PayloadTooLargeError(tooLargeMessage);
+  const bodyText = await request.text();
+  if (Buffer.byteLength(bodyText, "utf8") > maxBytes) throw new PayloadTooLargeError(tooLargeMessage);
+  try { return JSON.parse(bodyText); }
+  catch { throw new InputValidationError("JSON 요청 형식이 올바르지 않습니다."); }
+}
+
+export function databaseErrorResponse(error: unknown, fallback: string) {
+  const detail = error instanceof Error ? error.message : fallback;
+  const status = error instanceof PayloadTooLargeError ? 413 : error instanceof InputValidationError ? 422 : 503;
+  return Response.json({ detail }, { status });
+}
+
 function databaseUrl(path: string, shallow = false) {
   const base = (process.env.FIREBASE_DATABASE_URL ?? DEFAULT_URL).replace(/\/$/, "");
   if (!/^https:\/\//.test(base)) throw new Error("FIREBASE_DATABASE_URL is not set. Enter your Firebase URL in .env.local.");
@@ -94,12 +117,12 @@ export async function loadDatabaseResults(): Promise<SessionResult[]> {
     };
     results.push({ id: analysisId, databaseAnalysisId: analysisId, result });
   }
-  return results.sort((left, right) => right.result.recording_timestamp.localeCompare(left.result.recording_timestamp));
+  return results.sort((left, right) => Date.parse(right.result.recording_timestamp) - Date.parse(left.result.recording_timestamp));
 }
 
 function requiredNumber(value: unknown, field: string): number {
   const parsed = number(value);
-  if (parsed === null) throw new Error(`${field} 측정값이 없어 현재 Firebase 필수 스키마에 업로드할 수 없습니다.`);
+  if (parsed === null) throw new InputValidationError(`${field} 측정값이 없어 현재 Firebase 필수 스키마에 업로드할 수 없습니다.`);
   return parsed;
 }
 
@@ -108,11 +131,11 @@ async function put(path: string, value: JsonRecord) {
 }
 
 export async function uploadDatabaseResult(result: ClinicalInference): Promise<{ analysis_id: string; recording_id: string }> {
-  if (!result) throw new Error("분석 결과 형식이 올바르지 않습니다.");
-  const subjectId = requireSubjectId(result.user_id);
+  if (!result) throw new InputValidationError("분석 결과 형식이 올바르지 않습니다.");
+  const subjectId = validateSubjectId(result.user_id);
   if (!VOICE_TASKS.some(task => task.code === result.task?.code) || result.model?.name !== "MLP_MAX_h07" ||
       number(result.model.score) === null || result.model.score < 0 || result.model.score > 1 ||
-      !Number.isFinite(Date.parse(result.recording_timestamp))) throw new Error("분석 결과 형식이 올바르지 않습니다.");
+      !Number.isFinite(Date.parse(result.recording_timestamp))) throw new InputValidationError("분석 결과 형식이 올바르지 않습니다.");
   const recordingId = randomUUID();
   const analysisId = randomUUID();
   const now = new Date().toISOString();
@@ -185,9 +208,11 @@ async function ensureSubject(subjectId: string, now: string) {
 
 /** Stores one VHI-30 response. Scores are recomputed here from the raw answers; client-sent scores are ignored. */
 export async function uploadQuestionnaire(input: Pick<VhiResult, "subject_id" | "completed_at" | "answers">): Promise<{ questionnaire_id: string }> {
-  const subjectId = requireSubjectId(input?.subject_id ?? "");
-  if (typeof input.completed_at !== "string" || !Number.isFinite(Date.parse(input.completed_at))) throw new Error("문진 완료 시각이 올바르지 않습니다.");
-  const scores = scoreVhi(input.answers);
+  const subjectId = validateSubjectId(input?.subject_id ?? "");
+  if (typeof input.completed_at !== "string" || !Number.isFinite(Date.parse(input.completed_at))) throw new InputValidationError("문진 완료 시각이 올바르지 않습니다.");
+  let scores;
+  try { scores = scoreVhi(input.answers); }
+  catch (error) { throw new InputValidationError(error instanceof Error ? error.message : "VHI-30 응답 형식이 올바르지 않습니다."); }
   const questionnaireId = randomUUID();
   const now = new Date().toISOString();
   await ensureSubject(subjectId, now);
@@ -214,12 +239,12 @@ export async function loadDatabaseQuestionnaires(): Promise<VhiResult[]> {
     loaded.push({ id, databaseId: id, subject_id: subjectId, completed_at: completedAt,
       instrument_version: text(row.instrument_version) ?? "unknown", answers: answers as number[], scores });
   }
-  return loaded.sort((left, right) => right.completed_at.localeCompare(left.completed_at));
+  return loaded.sort((left, right) => Date.parse(right.completed_at) - Date.parse(left.completed_at));
 }
 
 // --- VHI-30 drafts: one in-progress response per subject, removed when the questionnaire is stored. ---
 export type QuestionnaireDraft = { subject_id: string; answers: (number | null)[]; current_index: number; updated_at: string };
-const draftPath = (subjectId: string) => `questionnaire_drafts/${encodeURIComponent(requireSubjectId(subjectId))}`;
+const draftPath = (subjectId: string) => `questionnaire_drafts/${encodeURIComponent(validateSubjectId(subjectId))}`;
 
 export async function loadQuestionnaireDraft(subjectId: string): Promise<QuestionnaireDraft | null> {
   const row = await request(draftPath(subjectId)) as Record<string, unknown> | null;
@@ -230,21 +255,21 @@ export async function loadQuestionnaireDraft(subjectId: string): Promise<Questio
     return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 4 ? value : null;
   });
   const index = number(row.current_index);
-  return { subject_id: requireSubjectId(subjectId), answers, updated_at: text(row.updated_at) ?? "",
+  return { subject_id: validateSubjectId(subjectId), answers, updated_at: text(row.updated_at) ?? "",
     current_index: index !== null && Number.isInteger(index) && index >= 0 && index < VHI_ITEMS.length ? index : 0 };
 }
 
 export async function saveQuestionnaireDraft(input: { subject_id: string; answers: unknown; current_index: unknown }): Promise<{ updated_at: string }> {
-  const subjectId = requireSubjectId(input?.subject_id ?? "");
-  if (!Array.isArray(input.answers) || input.answers.length !== VHI_ITEMS.length) throw new Error("임시 저장 응답 형식이 올바르지 않습니다.");
+  const subjectId = validateSubjectId(input?.subject_id ?? "");
+  if (!Array.isArray(input.answers) || input.answers.length !== VHI_ITEMS.length) throw new InputValidationError("임시 저장 응답 형식이 올바르지 않습니다.");
   const answers: Record<string, number> = {};
   input.answers.forEach((value, i) => {
     if (value === null) return;
-    if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > 4) throw new Error(`VHI 문항 ${i + 1}의 응답은 0~4 정수여야 합니다.`);
+    if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > 4) throw new InputValidationError(`VHI 문항 ${i + 1}의 응답은 0~4 정수여야 합니다.`);
     answers[String(i + 1)] = value;
   });
   const index = Number(input.current_index);
-  if (!Number.isInteger(index) || index < 0 || index >= VHI_ITEMS.length) throw new Error("문항 위치가 올바르지 않습니다.");
+  if (!Number.isInteger(index) || index < 0 || index >= VHI_ITEMS.length) throw new InputValidationError("문항 위치가 올바르지 않습니다.");
   const updatedAt = new Date().toISOString();
   await put(draftPath(subjectId), { subject_id: subjectId, instrument_version: VHI_INSTRUMENT.version, answers, current_index: index, updated_at: updatedAt });
   return { updated_at: updatedAt };

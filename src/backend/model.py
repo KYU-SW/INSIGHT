@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
+import threading
 
 import librosa
 import numpy as np
@@ -14,8 +15,11 @@ SAMPLE_RATE = 16000
 HIDDEN_INDEX = 7
 
 
+_LOAD_LOCK = threading.Lock()
+
+
 @lru_cache(maxsize=1)
-def load_model():
+def _load_model_cached():
     import torch
     from torch import nn
 
@@ -70,6 +74,18 @@ def load_model():
     return torch, extractor, backbone, head, mean, scale
 
 
+def load_model():
+    """Thread-safe wrapper around the single cached model loader so concurrent requests never double-load HuBERT."""
+    if _load_model_cached.cache_info().currsize > 0:
+        return _load_model_cached()
+    with _LOAD_LOCK:
+        return _load_model_cached()
+
+
+load_model.cache_info = _load_model_cached.cache_info
+load_model.cache_clear = _load_model_cached.cache_clear
+
+
 TRAINING_SOURCE_RATE = 8000  # every training recording was 8 kHz (provenance split_manifest.csv source_sr)
 
 
@@ -80,7 +96,10 @@ def decode_audio(path: Path):
     4 kHz. Inputs above 8 kHz are first resampled to 8 kHz to keep that bandwidth. For 8 kHz inputs this is the
     exact training path; for others it is a parity step whose effect on real recordings has not been measured.
     """
-    audio, sample_rate = sf.read(path, dtype="float32", always_2d=True)
+    try:
+        audio, sample_rate = sf.read(path, dtype="float32", always_2d=True)
+    except sf.SoundFileError as exc:
+        raise ValueError("Audio file could not be decoded as WAV, FLAC, or OGG") from exc
     mono = audio.mean(axis=1)
     if sample_rate > TRAINING_SOURCE_RATE:
         mono = librosa.resample(mono, orig_sr=sample_rate, target_sr=TRAINING_SOURCE_RATE)
