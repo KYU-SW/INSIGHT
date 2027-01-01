@@ -104,12 +104,11 @@ export function LiveAnalysis() {
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  useEffect(() => {
-    if (!file) { setPreviewUrl(null); return; }
-    const url = URL.createObjectURL(file);
-    setPreviewUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
+  useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
+  function selectFile(next: File | null) {
+    setFile(next);
+    setPreviewUrl(next ? URL.createObjectURL(next) : null);
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!file || busy) return;
@@ -129,7 +128,7 @@ export function LiveAnalysis() {
         <label className="text-body-sm font-medium">Subject ID<input required maxLength={80} value={userId} onChange={event => setUserId(event.target.value.toUpperCase())} pattern="[A-Z0-9_\\-]{1,80}" title={SUBJECT_ID_HINT} placeholder="SUBJ_001" autoCapitalize="characters" spellCheck={false} className="mt-1 min-h-11 w-full rounded border border-outline-variant bg-white px-3 py-2 text-base md:text-body-md" /></label>
         <label className="text-body-sm font-medium">Task<select value={taskCode} onChange={event => setTaskCode(event.target.value)} className="mt-1 min-h-11 w-full rounded border border-outline-variant bg-white px-3 py-2 text-base md:text-body-md">{VOICE_TASKS.map(task => <option key={task.code} value={task.code}>{task.label}</option>)}</select></label>
         <label className="text-body-sm font-medium">Recording Time<input required type="datetime-local" value={recordingTime} onChange={event => setRecordingTime(event.target.value)} className="mt-1 min-h-11 w-full rounded border border-outline-variant bg-white px-3 py-2 text-base md:text-body-md" /></label>
-        <label className="text-body-sm font-medium">Audio file<input required type="file" accept="audio/*,.wav,.flac,.ogg,.m4a,.mp3,.aac" onChange={event => setFile(event.target.files?.[0] ?? null)} className="mt-1 w-full text-body-sm" /></label>
+        <label className="text-body-sm font-medium">Audio file<input required type="file" accept="audio/*,.wav,.flac,.ogg,.m4a,.mp3,.aac" onChange={event => selectFile(event.target.files?.[0] ?? null)} className="mt-1 w-full text-body-sm" /></label>
         <button disabled={busy || !file || !isValidSubjectId(normalizeSubjectId(userId)) || !recordingTime} className="min-h-11 rounded bg-primary-container px-4 py-2 font-medium text-white disabled:opacity-50">{busy ? "Analyzing…" : "Analyze recording"}</button>
       </form>
       {previewUrl && <audio controls src={previewUrl} className="mt-3 w-full" aria-label="선택한 음성 파일 미리듣기" />}
